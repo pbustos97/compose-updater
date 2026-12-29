@@ -8,7 +8,25 @@ or dependencies), and rewrites the pins only when the candidate is safe.
 
 Version 2.0.0 · Python ≥ 3.11 · standard library only.
 
-## The side project
+## Usage
+
+```sh
+# From a project tree that contains scripts/update-images.py (default root = repo root)
+python3 scripts/update-images.py --dry-run      # report candidates + gate results
+python3 scripts/update-images.py                # apply only safe updates
+python3 scripts/update-images.py --check        # exit 1 if any candidate exists
+python3 scripts/update-images.py --root /path/to/project --json --dry-run
+
+# Direct package entry points (package parent on PYTHONPATH)
+PYTHONPATH=/path/to/scripts python3 -m image_updater --root /path/to/project --dry-run
+python3 /path/to/scripts/image_updater/cli.py --root /path/to/project --dry-run
+```
+
+Key flags: `--root DIR`, `--dry-run`, `--check`, `--config PATH`, `--json`,
+`--arch NAME`, `--sbom auto|fallback|always|off|require`, `--verbose`,
+`--version`.
+
+## Why create this
 
 Compose Updater started as a small helper for a personal Storage VPS running
 Nextcloud, OpenCloud, and a local Traefik stack, where every compose image was
@@ -16,6 +34,26 @@ pinned to an exact version and `latest` was deliberately avoided. The first
 version knew each image by name and carried hand-written tag policies and
 vulnerability mappings. That did not scale to other projects, so the tool was
 rebuilt as a generic package:
+
+### Why not use `latest`?
+
+Floating references are mutable. In npm, publishing sets the `latest`
+dist-tag and `npm dist-tag add` can move it later; an attacker who takes over
+a maintainer account can publish a malicious version as `latest` and every
+unpinned install picks it up. The March 2026 axios compromise (malicious
+`1.14.1` tagged `latest`) and the June 2026 `@mastra` scope takeover (140+
+poisoned packages tagged `latest`) are recent examples. The AUR is a
+community build-recipe repository: packages can be adopted when orphaned or
+updated by a maintainer account, letting a trusted package name run modified
+PKGBUILD/install scripts — Arch Linux's June 2026 active malicious-package
+incident and the "Atomic Arch" orphan-adoption campaign (hundreds of packages,
+with later community counts above 1,500) show the same mutable-trust problem.
+Container registry tags are mutable too: Docker's Compose trust model notes
+that anyone with push access can silently overwrite a tag, which is why
+digest pinning is recommended where integrity matters. Compose Updater
+therefore never selects `latest` or pre-release tags, only exact versions
+matching the current pin's scheme, gates each candidate through the
+vulnerability tiers, and leaves digest-pinned references untouched.
 
 - **Generic by design** — no hardcoded image names, vendors, CPE mappings,
   repository URLs, domains, secrets, or PII in the code. Everything is derived
@@ -229,24 +267,6 @@ services.
 | `1` | `--check`: at least one candidate exists (safe or blocked by findings); no writes |
 | `2` | Registry/config/scan error, vulnerability lookup failure, `cannot verify` block under `--sbom require`, or no compose files found |
 
-## Usage
-
-```sh
-# From a project tree that contains scripts/update-images.py (default root = repo root)
-python3 scripts/update-images.py --dry-run      # report candidates + gate results
-python3 scripts/update-images.py                # apply only safe updates
-python3 scripts/update-images.py --check        # exit 1 if any candidate exists
-python3 scripts/update-images.py --root /path/to/project --json --dry-run
-
-# Direct package entry points (package parent on PYTHONPATH)
-PYTHONPATH=/path/to/scripts python3 -m image_updater --root /path/to/project --dry-run
-python3 /path/to/scripts/image_updater/cli.py --root /path/to/project --dry-run
-```
-
-Key flags: `--root DIR`, `--dry-run`, `--check`, `--config PATH`, `--json`,
-`--arch NAME`, `--sbom auto|fallback|always|off|require`, `--verbose`,
-`--version`.
-
 ## Reusing in another project
 
 The package has no third-party dependencies and no image-specific code:
@@ -300,6 +320,17 @@ tracks/CPE/OSV sources or set safety preferences.
 - GitHub Advisory Database: <https://docs.github.com/rest/security-advisories/global-advisories>
 - OCI image annotations: <https://github.com/opencontainers/image-spec/blob/main/annotations.md>
 - OCI distribution spec: <https://github.com/opencontainers/distribution-spec/blob/main/spec.md>
+- npm dist-tags (`latest` is mutable; publishing/`dist-tag add` moves it):
+  <https://docs.npmjs.com/cli/dist-tag.html>
+- npm supply-chain compromises where malicious releases were tagged `latest`:
+  axios (March 2026), <https://securitylabs.datadoghq.com/articles/axios-npm-supply-chain-compromise>;
+  @mastra scope takeover (June 2026), <https://www.microsoft.com/en-us/security/blog/2026/06/17/postinstall-payload-inside-mastra-npm-supply-chain-compromise/>
+- Arch Linux AUR malicious-package incident (official news):
+  <https://archlinux.org/news/active-aur-malicious-packages-incident>
+- Atomic Arch orphan-adoption campaign against AUR packages:
+  <https://www.sonatype.com/blog/atomic-arch-npm-campaign-adds-malicious-dependency>
+- Docker Compose trust model (mutable tags vs immutable digests):
+  <https://docs.docker.com/compose/trust-model>
 
 The detailed implementation notes, configuration reference, and review
 documents live in the upstream workspace (`docs/image-updater.md`,
