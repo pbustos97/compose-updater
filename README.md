@@ -11,7 +11,7 @@ Version 2.0.0 · Python ≥ 3.11 · standard library only.
 ## Usage
 
 ```sh
-# From a project tree that contains scripts/update-images.py (default root = repo root)
+# From the project root (contains scripts/update-images.py)
 python3 scripts/update-images.py --dry-run      # report candidates + gate results
 python3 scripts/update-images.py                # apply only safe updates
 python3 scripts/update-images.py --check        # exit 1 if any candidate exists
@@ -26,64 +26,36 @@ Key flags: `--root DIR`, `--dry-run`, `--check`, `--config PATH`, `--json`,
 `--arch NAME`, `--sbom auto|fallback|always|off|require`, `--verbose`,
 `--version`.
 
-## Why create this
-
-Compose Updater started as a small helper for a personal Storage VPS running
-Nextcloud, OpenCloud, and a local Traefik stack, where every compose image was
-pinned to an exact version and `latest` was deliberately avoided. The first
-version knew each image by name and carried hand-written tag policies and
-vulnerability mappings. That did not scale to other projects, so the tool was
-rebuilt as a generic package:
-
-### Why not use `latest`?
-
-Floating references are mutable. In npm, publishing sets the `latest`
-dist-tag and `npm dist-tag add` can move it later; an attacker who takes over
-a maintainer account can publish a malicious version as `latest` and every
-unpinned install picks it up. The March 2026 axios compromise (malicious
-`1.14.1` tagged `latest`) and the June 2026 `@mastra` scope takeover (140+
-poisoned packages tagged `latest`) are recent examples. The AUR is a
-community build-recipe repository: packages can be adopted when orphaned or
-updated by a maintainer account, letting a trusted package name run modified
-PKGBUILD/install scripts — Arch Linux's June 2026 active malicious-package
-incident and the "Atomic Arch" orphan-adoption campaign (hundreds of packages,
-with later community counts above 1,500) show the same mutable-trust problem.
-Container registry tags are mutable too: Docker's Compose trust model notes
-that anyone with push access can silently overwrite a tag, which is why
-digest pinning is recommended where integrity matters. Compose Updater
-therefore never selects `latest` or pre-release tags, only exact versions
-matching the current pin's scheme, gates each candidate through the
-vulnerability tiers, and leaves digest-pinned references untouched.
-
-- **Generic by design** — no hardcoded image names, vendors, CPE mappings,
-  repository URLs, domains, secrets, or PII in the code. Everything is derived
-  from the compose tree, the image's registry metadata/labels, NVD CPE data, or
-  optional project configuration.
-- **Official vulnerability sources** — candidate versions are checked against
-  NIST NVD API 2.0 and OSV.dev (which covers GitHub Security Advisories and
-  project-specific advisories such as Nextcloud's).
-- **Dependency fallback** — if the image product itself cannot be found in
-  those sources, the updater inspects the image's packages/dependencies
-  (registry layers or a local container runtime export, never executing image
-  code) and queries OSV for the packages that are found.
-- **Fail closed** — a vulnerability finding, a lookup error, or an
-  unverifiable candidate blocks the update. Nothing is rewritten unless a
-  check actually verified the candidate.
-- **Least privilege and privacy** — image entrypoints are never executed,
-  `.env` files are never opened, configuration stores environment-variable
-  names rather than values, and all output passes through a redaction layer.
-- **Reusable** — the package is self-contained and stdlib-only. Copy or
-  `git subtree` the `image_updater/` directory into another project and run
-  it against that project's tree.
-
 This repository contains the scripts package:
 
 | Path | Purpose |
 |---|---|
 | `image_updater/` | The updater package (17 modules) |
 | `update-images.py` | Argv-compatible CLI wrapper |
-| `image-updater.example.toml` | Placeholder-only optional configuration template |
-| `README.md` | This document |
+| `image-updater.example.toml` | Optional configuration template (placeholders only) |
+
+## Why create this
+
+Started as a per-image helper for a personal Storage VPS (Nextcloud, OpenCloud,
+Traefik). It hardcoded each image's tag policy and vulnerability sources, so it
+was rebuilt as a generic, stdlib-only package (see "Security and privacy
+model").
+
+### Why not use `latest`?
+
+Floating tags are mutable. npm's [`latest` dist-tag][npm-latest] can be
+repointed by anyone with publish access; the 2026 [axios][axios-2026] and
+[`@mastra`][mastra-2026] compromises shipped malicious releases as `latest`.
+AUR has the same mutable-trust problem: orphan adoption lets new maintainers
+rewrite PKGBUILDs under trusted package names ([Arch Linux notice][aur-incident],
+[Atomic Arch][atomic-arch]). Docker recommends digest pinning for containers
+([Compose trust model][docker-trust]).
+
+Compose Updater selects only exact versions matching the current pin, checks
+NIST NVD and OSV.dev (falling back to SBOM/package checks), and writes only
+when every check passes. By default, any finding, lookup error, or
+unverifiable candidate blocks the update (unless `allow_unverified` is
+enabled).
 
 ## End-to-end flow
 
@@ -320,17 +292,13 @@ tracks/CPE/OSV sources or set safety preferences.
 - GitHub Advisory Database: <https://docs.github.com/rest/security-advisories/global-advisories>
 - OCI image annotations: <https://github.com/opencontainers/image-spec/blob/main/annotations.md>
 - OCI distribution spec: <https://github.com/opencontainers/distribution-spec/blob/main/spec.md>
-- npm dist-tags (`latest` is mutable; publishing/`dist-tag add` moves it):
-  <https://docs.npmjs.com/cli/dist-tag.html>
-- npm supply-chain compromises where malicious releases were tagged `latest`:
-  axios (March 2026), <https://securitylabs.datadoghq.com/articles/axios-npm-supply-chain-compromise>;
-  @mastra scope takeover (June 2026), <https://www.microsoft.com/en-us/security/blog/2026/06/17/postinstall-payload-inside-mastra-npm-supply-chain-compromise/>
-- Arch Linux AUR malicious-package incident (official news):
-  <https://archlinux.org/news/active-aur-malicious-packages-incident>
-- Atomic Arch orphan-adoption campaign against AUR packages:
-  <https://www.sonatype.com/blog/atomic-arch-npm-campaign-adds-malicious-dependency>
-- Docker Compose trust model (mutable tags vs immutable digests):
-  <https://docs.docker.com/compose/trust-model>
+
+[aur-incident]: https://archlinux.org/news/active-aur-malicious-packages-incident
+[atomic-arch]: https://www.sonatype.com/blog/atomic-arch-npm-campaign-adds-malicious-dependency
+[docker-trust]: https://docs.docker.com/compose/trust-model
+[npm-latest]: https://docs.npmjs.com/cli/dist-tag.html
+[axios-2026]: https://securitylabs.datadoghq.com/articles/axios-npm-supply-chain-compromise
+[mastra-2026]: https://www.microsoft.com/en-us/security/blog/2026/06/17/postinstall-payload-inside-mastra-npm-supply-chain-compromise/
 
 The detailed implementation notes, configuration reference, and review
 documents live in the upstream workspace (`docs/image-updater.md`,
