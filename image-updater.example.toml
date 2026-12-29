@@ -1,0 +1,50 @@
+# Example configuration for the generic image updater.
+#
+# Copy this file to <project-root>/image-updater.toml and edit it. No config
+# file is required: built-in defaults work for any tree, tag schemes are
+# inferred from the current pins, vulnerability sources are discovered from
+# image labels/CPE data, and Docker Hub works through the single built-in
+# transport alias (docker.io -> https://registry-1.docker.io).
+#
+# SECURITY: this file must never contain secret values. Configure environment
+# variable NAMES only; the tool reads values from the process environment at
+# runtime, never logs them and never opens .env files. Unknown keys, unknown
+# sections and credential-looking values are hard errors (exit code 2).
+#
+# Precedence: built-in defaults < [defaults] < [images."<registry>/<repo>"].
+
+[registries."registry.example.test"]
+# Registry API endpoint override for this host. For docker.io the built-in
+# alias above is used unless overridden here.
+endpoint = "https://registry.example.test"
+# Environment-variable NAME holding the Basic credential for this registry
+# ("user:password" or a raw token used as the user-id with an empty password).
+token_env = "EXAMPLE_REGISTRY_TOKEN"
+
+# Built-in defaults already map docker.io to https://registry-1.docker.io.
+# Uncomment to override or to add a registry credential name:
+# [registries."docker.io"]
+# endpoint = "https://registry-1.docker.io"
+# token_env = "EXAMPLE_DOCKERHUB_TOKEN"
+
+[defaults]
+track = "minor"                 # major | minor | any
+sbom_mode = "fallback"          # fallback | always | off (CLI adds: auto | require)
+max_tag_pages = 20              # bound for Link-header tag pagination
+max_cpe_pages = 10              # bound for CPE discovery pagination
+arch = "amd64"                  # architecture selected from multi-arch indexes
+nvd_key_env = "NVD_API_KEY"     # env-var NAME only, never the key itself
+skip_dirs = ["vendor"]          # extends the built-in skip list
+sbom_max_layer_mb = 600         # per-layer size guard for the SBOM tier
+sbom_max_total_mb = 0           # cumulative layer cap in MB; 0 disables
+allow_unverified = false        # true warns instead of blocking "cannot verify"
+
+[images."registry.example.test/team/app"]
+# Per-image overrides. Keys may be the registry/repo name shown here, the full
+# raw ref (registry/repo:tag), or a bare repo path such as "team/app".
+track = "minor"                 # major | minor | any
+# sbom_mode = "fallback"        # fallback | always | off
+# nvd_cpe = ["cpe:2.3:a:example:app"]  # explicit prefixes replace auto-discovery
+# osv_repo = "https://git.example.test/team/app.git"  # overrides labels/derivation
+# skip = false                  # true prints WARN and never updates this pin
+# allow_unverified = false      # true permits an update with no verifying tier
